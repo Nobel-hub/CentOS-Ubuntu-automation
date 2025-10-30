@@ -1,0 +1,133 @@
+---
+- name: A simple play to check the fact
+  hosts: all
+  become: yes
+  gather_facts: true
+  tasks:
+
+    - name: Create file in Centos 
+      file:
+        path: /home/vagrant/Centfile
+        state: file
+      when: ansible_distribution=="CentOS"
+          
+    - name: Create file in Ubuntu
+      file: 
+        path: /home/vagrant/Windowfile
+        state: file
+      when: ansible_distribution=="Ubuntu"
+       
+    - name: Start and enable apache service
+      yum: 
+        name: httpd
+        state: present
+      when: ansible_distribution=="CentOS"
+
+    - name: Enable service
+      service: 
+        name: httpd
+        state: started
+        enabled: yes
+      when: ansible_distribution=="CentOS"
+
+    - name: Install few dependencies
+      apt:
+        name: "{{item}}"
+        state: present 
+      loop:
+        - apache2
+        - nginx
+        - chrony
+        - wget
+        - zip
+        - unzip 
+        - git 
+      when: ansible_distribution=="Ubuntu"
+
+    - name: Install few dependencies for CentOS
+      yum:
+        name: "{{item}}"
+        state: present 
+      loop:
+        - httpd
+        - chrony
+        - wget
+        - zip
+        - unzip
+        - git 
+      when: ansible_distribution == "CentOS"
+
+    - name: Create a common group for web users
+      group: 
+        name: Iphonehub
+        state: present
+
+    - name: Create a few users from the playbook (not the group vars)
+      user:
+        name: "{{ item }}"
+        state: present
+        groups: Iphonehub
+      loop:
+        - testuser1
+        - testuser2
+        - testuser3
+
+    - name: Create a few users using group_vars
+      user: 
+        name: "{{ item }}"
+        state: present
+        groups: Iphonehub 
+      loop: "{{ newusers }}"
+
+    - name: Update the motd of both the distributions
+      copy:
+        content: 'This "{{ansible_distribution}}" is managed by Ansible'
+        dest: /etc/motd
+
+    - name: Copy the banners to the remote machines
+      copy: 
+        src: banners.txt
+        dest: /etc/ssh/
+          
+    - name: Update the banners in both the distributions
+      lineinfile: 
+        path: /etc/ssh/sshd_config
+        regexp: "#Banner none"
+        line: "Banner /etc/ssh/banners.txt"
+        state: present
+      notify: 
+        - Restart ssh on Ubuntu
+        - Restart sshd on CentOS
+
+    - name: Update the template chrony.conf in ubuntu
+      template: 
+        src: templates/ubuntu.chrony.conf.j2
+        dest: /etc/chrony/chrony.conf
+      when: ansible_distribution == "Ubuntu"
+      notify: Restart chronyd services
+
+    - name: Update the template chrony.conf in Centos
+      template: 
+        src: templates/centos.chrony.conf.j2
+        dest: /etc/chrony.conf
+      when: ansible_distribution == "CentOS"
+      notify: Restart chronyd services
+  handlers:
+    - name: Restart ssh on Ubuntu
+      service:
+        name: ssh
+        state: restarted
+      when: ansible_distribution == "Ubuntu"
+
+    - name: Restart sshd on CentOS
+      service:
+        name: sshd
+        state: restarted
+      when: ansible_distribution == "CentOS"
+
+    - name: Restart chronyd services
+      service:
+        name: chronyd
+        state: restarted 
+
+
